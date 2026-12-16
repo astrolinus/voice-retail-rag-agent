@@ -15,6 +15,7 @@ def load_config() -> dict:
 config = load_config()
 
 # Load environment variables 
+load_dotenv()
 
 # Read project settings and initialize the Gemini chat model
 project_variables = config["project_var"]
@@ -25,7 +26,7 @@ model = ChatGoogleGenerativeAI(
 
 
 # Prompt template guiding the assistant to answer using retrieved product info
-template = """"
+template = """
 You are a retail store AI assistant that resolves the queries for the employees
 working in the store.
 
@@ -45,7 +46,7 @@ chain = prompt | model | StrOutputParser()
 while True:
     print("\n\n------------------")
 
-    question = input("Enter your query: ")
+    question = input("Enter your query (enter 'q' to exit): ")
     if question == "q":
         break
 
