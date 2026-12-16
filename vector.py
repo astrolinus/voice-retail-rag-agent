@@ -10,13 +10,14 @@ def load_config() -> dict:
     with open("config.toml" , "rb") as f:
         return tomllib.load(f)
 config = load_config()
-ollama = config["ollama"]
+
+project_variables = config["project_var"]
 
 # Read the product catalog dataset
 df = pd.read_csv("archive/shop-product-catalog.csv")
 
 # Initialize the embedding model used to vectorize product text
-embeddings = OllamaEmbeddings(model=ollama["embeddings_model"])
+embeddings = OllamaEmbeddings(model=project_variables["embeddings_model"])
 
 db_location = "./Chroma_langchain_db"
 

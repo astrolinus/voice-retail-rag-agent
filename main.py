@@ -2,17 +2,27 @@ import tomllib
 from langchain_ollama.llms import OllamaLLM
 from langchain_core.prompts import ChatPromptTemplate
 from vector import retriever
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.output_parsers import StrOutputParser
+from dotenv import load_dotenv
 
 # Load settings from config.toml
 def load_config() -> dict:
     with open("config.toml" , "rb") as f:
         return tomllib.load(f)
+
+# Load the variables from config file    
 config = load_config()
 
-ollama = config["ollama"]
+# Load environment variables 
 
-# Initialize the local Ollama chat model
-model = OllamaLLM(model=ollama["chat_model"])
+# Read project settings and initialize the Gemini chat model
+project_variables = config["project_var"]
+
+model = ChatGoogleGenerativeAI(
+    model=project_variables["google_model"]
+)
+
 
 # Prompt template guiding the assistant to answer using retrieved product info
 template = """"
@@ -24,10 +34,11 @@ Here are the relevant information about the query: {product_info}
 Here is the question to answer: {question}
 """
 
+# Convert the raw string into a LangChain prompt template
 prompt = ChatPromptTemplate.from_template(template)
 
-# Combine the prompt template and LLM into a runnable chain
-chain = prompt | model
+# Pipe the prompt into the Gemini model and parse the output as plain text
+chain = prompt | model | StrOutputParser()
 
 
 # Interactive loop to accept employee queries until 'q' is entered
@@ -38,8 +49,10 @@ while True:
     if question == "q":
         break
 
-    # Retrieve matching product details and generate a response
+    # Retrieve relevant product records from the vector store
     product_info = retriever.invoke(question)
+
+    # Pass the retrieved context and user question through the chain to get an answer
     results = chain.invoke({"product_info": product_info, "question":question})
     print(results)
 
