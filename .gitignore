@@ -1,4 +1,4 @@
-.rag_env
+.venv
 .env
 /__pycache__
 /Chroma_langchain_db

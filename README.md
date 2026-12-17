@@ -27,13 +27,15 @@ https://www.kaggle.com/datasets/supratimnag06/shop-product-catalog
 - `vector.py` — Product catalog ingestion, Chroma vector store setup, and retriever configuration.
 - `config.toml` — Embedding and Google Gemini model configuration (`[project_var]`).
 - `.env` — Environment variables storing your Gemini API key (`GEMINI_API_KEY` or `GOOGLE_API_KEY`).
-- `requirements.txt` — Core Python package dependencies.
+- `pyproject.toml` & `uv.lock` — Project configuration, dependencies, and lockfile managed by `uv`.
+- `.python-version` — Pinned Python version (`3.13`).
 - `archive/shop-product-catalog.csv` — Source product catalog dataset.
 - `Chroma_langchain_db/` — Local persistent Chroma database (created automatically on first run).
 
 ## Prerequisites
 
-- **Python 3.11+** (uses the built-in `tomllib` module)
+- **Python 3.13+** (specified in `.python-version` and `pyproject.toml`)
+- **[uv](https://docs.astral.sh/uv/)** for environment and dependency management
 - **Google Gemini API key** (stored in `.env`)
 - **[Ollama](https://ollama.com/)** installed and running locally with the configured embeddings model pulled:
 
@@ -46,8 +48,7 @@ ollama pull mxbai-embed-large:latest
 1. **Install dependencies**:
 
    ```bash
-   pip install -r requirements.txt
-   pip install langchain-google-genai python-dotenv
+   uv sync
    ```
 
 2. **Set your Gemini API key**:
@@ -72,7 +73,7 @@ ollama pull mxbai-embed-large:latest
 4. **Run the assistant**:
 
    ```bash
-   python main.py
+   uv run main.py
    ```
 
    Enter your question at the `Enter your query:` prompt, or type `q` to exit.

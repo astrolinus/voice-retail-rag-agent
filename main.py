@@ -1,5 +1,4 @@
 import tomllib
-from langchain_ollama.llms import OllamaLLM
 from langchain_core.prompts import ChatPromptTemplate
 from vector import retriever
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -54,7 +53,5 @@ while True:
     product_info = retriever.invoke(question)
 
     # Pass the retrieved context and user question through the chain to get an answer
-    results = chain.invoke({"product_info": product_info, "question":question})
-    print(results)
-
-
+    for chunk in chain.stream({"product_info": product_info, "question":question}):
+        print(chunk, end="", flush=True)

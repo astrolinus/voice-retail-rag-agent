@@ -4,7 +4,6 @@ import tomllib
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_ollama import OllamaEmbeddings
-
 # Load settings from config.toml
 def load_config() -> dict:
     with open("config.toml" , "rb") as f:
@@ -35,7 +34,8 @@ if add_documents:
             metadata={"Price": row["Price"],
                        "Brand": row["ProductBrand"],
                        "ProductID":row["ProductID"],
-                       "Colour":row["PrimaryColor"]},
+                       "Colour":row["PrimaryColor"],
+                       "Gender":row["Gender"]},
             id=str(i)
         )
         doc_ids.append(str(i))
