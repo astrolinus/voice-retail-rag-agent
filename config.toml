@@ -1,4 +1,4 @@
 [project_var]
 
-embeddings_model = "mxbai-embed-large:latest"
+embeddings_model = "mixedbread-ai/mxbai-embed-large-v1"
 google_model = "gemini-3.5-flash-lite"

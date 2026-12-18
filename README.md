@@ -4,12 +4,12 @@ A Retrieval-Augmented Generation (RAG) CLI assistant designed to help retail sto
 
 ## Overview
 
-The assistant combines a local vector database (Chroma) with local Ollama embeddings and Google Gemini via LangChain:
+The assistant combines a local vector database (Chroma) with Hugging Face embeddings and Google Gemini via LangChain:
 
 1. **Vector Store & Retrieval (`vector.py`)**:
    - Loads `embeddings_model` from `[project_var]` in `config.toml`.
    - Reads the product catalog from `archive/shop-product-catalog.csv`.
-   - Embeds product names and descriptions using Ollama embeddings (`mxbai-embed-large:latest` by default) and stores them in a persistent Chroma database at `./Chroma_langchain_db` (collection: `Product_Details`), along with metadata (`Price`, `Brand`, `ProductID`, `Colour`).
+   - Embeds product names and descriptions using Hugging Face embeddings (`mixedbread-ai/mxbai-embed-large-v1` by default) via `HuggingFaceEmbeddings` and stores them in a persistent Chroma database at `./Chroma_langchain_db` (collection: `Product_Details`), along with metadata (`Price`, `Brand`, `ProductID`, `Colour`, `Gender`).
    - On subsequent runs, loads the existing database instead of re-indexing.
    - Exposes a retriever that returns the top 5 matching products (`k=5`) for a query.
 
@@ -37,11 +37,6 @@ https://www.kaggle.com/datasets/supratimnag06/shop-product-catalog
 - **Python 3.13+** (specified in `.python-version` and `pyproject.toml`)
 - **[uv](https://docs.astral.sh/uv/)** for environment and dependency management
 - **Google Gemini API key** (stored in `.env`)
-- **[Ollama](https://ollama.com/)** installed and running locally with the configured embeddings model pulled:
-
-```bash
-ollama pull mxbai-embed-large:latest
-```
 
 ## Setup & Usage
 
@@ -61,12 +56,12 @@ ollama pull mxbai-embed-large:latest
 
 3. **(Optional) Configure models**:
 
-   Update `config.toml` if you want to change the Ollama embeddings model or Google Gemini model:
+   Update `config.toml` if you want to change the Hugging Face embeddings model or Google Gemini model:
 
    ```toml
    [project_var]
 
-   embeddings_model = "mxbai-embed-large:latest"
+   embeddings_model = "mixedbread-ai/mxbai-embed-large-v1"
    google_model = "gemini-3.5-flash-lite"
    ```
 
