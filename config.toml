@@ -2,3 +2,4 @@
 
 embeddings_model = "mixedbread-ai/mxbai-embed-large-v1"
 google_model = "gemini-3.5-flash-lite"
+whisper_model = "base"
