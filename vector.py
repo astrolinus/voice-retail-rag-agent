@@ -62,5 +62,5 @@ if add_documents:
 
 # Expose a retriever that fetches the top 5 most relevant products per query
 retriever = vector_store.as_retriever(
-    search_kwargs={"k": 5},
+    search_kwargs={"k": 25},
 )
