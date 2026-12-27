@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-
 import streamlit as st
 from google.genai.errors import ServerError
 from langchain_core.messages import AIMessage, HumanMessage
@@ -31,9 +29,18 @@ def get_whisper_model():
 
 
 def clear_chat() -> None:
-    """Clear stored UI messages and LangChain history."""
+    """Clear stored UI messages, LangChain history, and reset audio input."""
     st.session_state.messages.clear()
     st.session_state.chat_history.clear()
+    st.session_state.audio_counter += 1
+    st.rerun()
+
+
+def reset_voice_input(level: str | None = None, message: str | None = None) -> None:
+    """Reset st.audio_input to a fresh microphone state on the next rerun."""
+    if level and message:
+        st.session_state.voice_notice = (level, message)
+    st.session_state.audio_counter += 1
     st.rerun()
 
 
@@ -48,7 +55,9 @@ def render_sources(documents: list) -> None:
                 str(v) for v in (meta.get("Brand"), meta.get("ProductID")) if v
             ) or f"Product {idx}"
             details = " | ".join(
-                f"{k}: {meta[k]}" for k in ("Price", "Colour", "Gender") if meta.get(k) not in (None, "")
+                f"{k}: {meta[k]}"
+                for k in ("Price", "Colour", "Gender")
+                if meta.get(k) not in (None, "")
             )
             st.markdown(f"**{idx}. {header}**")
             if details:
@@ -63,43 +72,49 @@ def render_message(msg: dict) -> None:
         render_sources(msg.get("sources") or [])
 
 
-def read_user_input() -> str | None:
-    """Read a new voice recording (via st.audio_input) or typed chat query."""
-    audio_value = st.audio_input(
-        "Speak a query or say 'clear'",
-        sample_rate=16000,
-        key="voice_audio_input",
-    )
-    typed_query = st.chat_input("Ask a question about store products...")
+def read_user_input() -> tuple[str | None, bool]:
+    """Render pinned voice/text inputs and return (question, via_voice)."""
+    with st.bottom:
+        if notice := st.session_state.pop("voice_notice", None):
+            level, message = notice
+            getattr(st, level)(message)
 
-    if audio_value is not None:
-        audio_bytes = audio_value.getvalue()
-        audio_id = str(
-            getattr(audio_value, "file_id", "")
-            or hashlib.sha256(audio_bytes).hexdigest()
+        audio_value = st.audio_input(
+            "Speak a query or say 'clear'",
+            sample_rate=16000,
+            key=f"voice_audio_input_{st.session_state.audio_counter}",
         )
-        if audio_id != st.session_state.last_audio_id:
-            st.session_state.last_audio_id = audio_id
+        typed_query = st.chat_input("Ask a question about store products...")
+
+        if audio_value is not None:
             try:
                 model = get_whisper_model()
                 with st.spinner("Transcribing..."):
-                    transcript = transcribe_wav_bytes(model, audio_bytes)
+                    transcript = transcribe_wav_bytes(model, audio_value.getvalue())
             except VoiceInputError as exc:
-                st.error(f"Voice input error: {exc}")
-            else:
-                if transcript:
-                    return transcript
-                st.warning("No speech detected. Please try again.")
+                reset_voice_input("error", f"Voice input error: {exc}")
+
+            if not transcript:
+                reset_voice_input(
+                    "warning", "No speech detected. Please try again."
+                )
+
+            return transcript, True
 
     if typed_query and typed_query.strip():
-        return typed_query.strip()
-    return None
+        return typed_query.strip(), False
+    return None, False
 
 
 def main() -> None:
     """Run the Streamlit RAG assistant."""
     st.set_page_config(page_title="Retail Store AI Assistant", layout="centered")
-    for key, default in (("messages", []), ("chat_history", []), ("last_audio_id", None)):
+    for key, default in (
+        ("messages", []),
+        ("chat_history", []),
+        ("audio_counter", 0),
+        ("voice_notice", None),
+    ):
         st.session_state.setdefault(key, default)
 
     project_variables = load_config()["project_var"]
@@ -116,7 +131,7 @@ def main() -> None:
     for message in st.session_state.messages:
         render_message(message)
 
-    question = read_user_input()
+    question, via_voice = read_user_input()
     if not question:
         return
 
@@ -155,11 +170,18 @@ def main() -> None:
                     {"role": "assistant", "content": answer_text, "sources": documents}
                 )
         except (GoogleAPIError, ServerError) as exc:
-            st.error(
-                f"Gemini server error ({exc.code}): Service temporarily unavailable. Please try again."
-            )
+            msg = f"Gemini server error ({exc.code}): Service temporarily unavailable. Please try again."
+            if via_voice:
+                reset_voice_input("error", msg)
+            st.error(msg)
         except Exception as exc:
-            st.error(f"Something went wrong: {exc}")
+            msg = f"Something went wrong: {exc}"
+            if via_voice:
+                reset_voice_input("error", msg)
+            st.error(msg)
+        else:
+            if via_voice:
+                reset_voice_input()
 
 
 if __name__ == "__main__":
