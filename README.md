@@ -1,8 +1,8 @@
-# Retail Store AI Assistant & Live ERP Copilot (RAG Model)
+# Retail Store AI Assistant
 
-A local-first Retrieval-Augmented Generation (RAG) store copilot and live ERP inventory dashboard combining ChromaDB + `rank-bm25` hybrid search, real-time SQLite WAL inventory streaming, OpenAI Whisper (`base`) voice input, and Google Gemini via LangChain.
+A local-first Retrieval-Augmented Generation (RAG) assistant and live ERP inventory web app combining **FastAPI**, ChromaDB + `rank-bm25` hybrid search, real-time SQLite WAL inventory streaming, OpenAI Whisper (`base`) voice input, and Google Gemini via LangChain.
 
-## Architecture Overview
+## Overview
 
 1. **Static Catalog & Policy Vector Store (`vector.py`)**:
    - Loads `embeddings_model`, `catalog_path`, `policies_dir`, `product_top_k`, and `policy_top_k` from `[project_var]` in `config.toml`.
@@ -13,29 +13,31 @@ A local-first Retrieval-Augmented Generation (RAG) store copilot and live ERP in
 2. **Live SQLite ERP Database & Stream Simulator (`erp.py`)**:
    - Uses built-in `sqlite3` in `WAL` mode (`erp_inventory.db`) with `inventory` (`(product_id, store_id)` across `BLR-01`, `BLR-02`, `BLR-03`) and append-only `erp_events` (`POS_SALE`, `BACKROOM_RESTOCK`, `BRANCH_TRANSFER`, `PROMO_UPDATE`, `MANUAL_OVERRIDE`).
    - Deterministically seeds all catalog SKUs on first run (~12% out-of-stock in `BLR-01` with stock in `BLR-02`/`BLR-03`, ~12% low-stock `1–5` units).
-   - Runs a single daemon `ERPStreamSimulator` worker generating live retail events every `2–10` seconds (prioritizing recently queried `ProductID`s while honoring a 60s cooldown on manual demo overrides).
+   - Runs a single daemon `ERPStreamSimulator` worker generating live retail events every `2–10` seconds (prioritizing recently queried `ProductID`s while honoring a 60s cooldown on manual overrides).
 
 3. **Live ERP RAG Hydration (`assistant.py`, `main.py`)**:
-   - `ask_assistant_stream(question, chat_history, store_id, staff_role)` matches any explicit numeric `ProductID`, retrieves Top-4 products + Top-2 policies, hydrates live branch stock, aisle/bay/bin location, promo, and nearby branch availability via `erp.get_live_inventory()`, and grounds Gemini (`gemini-3.5-flash-lite`, `temperature = 0.2`) to cite `[ProductID]`, bins, low-stock warnings, and in-stock substitutes.
+   - `ask_assistant_stream(question, chat_history, store_id, staff_role)` matches explicit numeric `ProductID`s, retrieves Top-4 products + Top-2 policies, hydrates live branch stock, aisle/bay/bin location, promo, and nearby branch availability via `erp.get_live_inventory()`, and grounds Gemini (`gemini-3.5-flash-lite`, `temperature = 0.2`) to cite `[ProductID]`, bins, low-stock warnings, and in-stock substitutes.
    - `main.py` provides a text-only CLI fallback powered by `assistant.py`.
 
-4. **Voice Input (`voice.py`) & Two-Tab Streamlit App (`app.py`, `launcher/`)**:
+4. **Voice Input (`voice.py`) & Minimal Two-Tab Frontend (`app.py`, `web/`, `launcher/`)**:
    - `WhisperTranscriber.transcribe(audio)` transcribes 16 kHz mono `float32` waveforms in memory using OpenAI Whisper `base` (FP32 on CPU/MPS, FP16 on CUDA; no `ffmpeg` required).
-   - `app.py` provides **Tab 1 — AI Store Copilot** (streaming chat + `st.audio_input("Voice Query", sample_rate=16000)` + **Live ERP Records Used** expander) and **Tab 2 — Live ERP Inventory Dashboard** (`@st.fragment(run_every=...)` live KPIs, live event feed, low-stock quick restock, and demo sell-out/restock override controls).
+   - `app.py` serves a FastAPI backend (`/api/chat/stream` SSE, `/api/voice/transcribe`, `/api/erp/*`) and the `web/` interface with two switchable tabs:
+     - **Chat**: Streaming responses, browser microphone WAV capture, and expandable **Live ERP Records Used**.
+     - **Live ERP Data**: Live KPIs, stock override controls (`Set Stock to 0`, `Restock +15`), live ERP event table, and low-stock alerts (`+10`, `Pull 4`).
 
 ## Project Structure
 
 Download the Product Catalog dataset by Supratim Nag at:
 https://www.kaggle.com/datasets/supratimnag06/shop-product-catalog
 
-- `app.py` — Streamlit Copilot & Live ERP Dashboard (`uv run streamlit run app.py`).
-- `erp.py` — SQLite WAL inventory schema, deterministic seeder, and `ERPStreamSimulator`.
+- `app.py` & `web/` — FastAPI server and minimal two-tab frontend (`Chat` and `Live ERP Data`).
+- `erp.py` — SQLite WAL inventory schema, deterministic seeder, branch transfers, and `ERPStreamSimulator`.
 - `assistant.py` — Exact `ProductID` lookup, live ERP hydration, and grounded Gemini chain.
 - `vector.py` — Static catalog/policy Chroma + `rank-bm25` hybrid retriever and fingerprint validation.
 - `voice.py` — In-memory WAV decoding, `WhisperTranscriber`, and voice command normalization.
 - `rag.py` — Shared `config.toml` loader and base chain helpers.
 - `main.py` — Text-only CLI fallback.
-- `launcher/` — Windows setup, desktop shortcut installer, icon, and launcher (`create_desktop_shortcut.ps1`, `launch_app.bat`, `launcher.py`, `app_icon.ico`).
+- `launcher/` — Windows setup, desktop shortcut installer, icon, and FastAPI/Uvicorn launcher (`create_desktop_shortcut.ps1`, `launch_app.bat`, `launcher.py`, `app_icon.ico`).
 - `config.toml` — Central configuration (`[project_var]`).
 - `.env` — Gemini API key (`GOOGLE_API_KEY` or `GEMINI_API_KEY`, gitignored).
 - `archive/` & `data/policies/` — Store catalog (`shop-product-catalog.csv`) and policy markdown documents (directory structure tracked via `.gitkeep`; data files, `erp_inventory.db*`, and `Chroma_langchain_db/` gitignored).
@@ -62,16 +64,21 @@ https://www.kaggle.com/datasets/supratimnag06/shop-product-catalog
 
    Ensure `archive/shop-product-catalog.csv` is present, and place store policy `.md`/`.txt`/`.csv` files in `data/policies/`. `erp_inventory.db` is created and seeded automatically on first launch.
 
-4. **Launch the Live Dashboard & Copilot**:
+4. **Launch the Web App**:
 
    - Double-tap **Retail Store AI Assistant** on your Desktop, or run:
 
      ```bash
-     uv run streamlit run app.py
+     uv run rag-model
      ```
 
-   - Use the **Sidebar** to switch Store ID (`BLR-01`, `BLR-02`, `BLR-03`), Staff Role (`Floor Associate`, `Store Manager`), Live Feed toggle/interval (`2–10s`), or clear chat history.
-   - Use **Tab 1 (AI Store Copilot)** for typed or voice queries, and **Tab 2 (Live ERP Inventory Dashboard)** to watch live ERP events, restock low-stock alerts, or simulate a sell-out override and verify Tab 1 immediately reflects `0` stock with nearby branch stock and substitutes.
+   - Or start Uvicorn directly:
+
+     ```bash
+     uv run uvicorn app:app --host localhost --port 8501
+     ```
+
+   - Use the **Sidebar** to switch Store, Role, Live Feed toggle/refresh interval (`2–10s`), or clear chat history, and switch between the **Chat** and **Live ERP Data** tabs.
 
 5. **Run the text-only CLI fallback (optional)**:
 

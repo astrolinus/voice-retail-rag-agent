@@ -17,7 +17,7 @@ def print_commands() -> None:
         "  - Type 'clear' / 'clear history' to reset conversation context\n"
         "  - Type 'help' to show this list\n"
         "  - Type 'q' / 'quit' / 'exit' to exit\n"
-        "  - Run 'uv run streamlit run app.py' for the live ERP dashboard & voice copilot"
+        "  - Run 'uv run rag-model' or 'uv run python app.py' for the web UI & live ERP view"
     )
 
 
@@ -38,7 +38,7 @@ def main() -> None:
     chat_history = []
 
     print(f"Retail Store AI Assistant CLI ready (Store: {store_id}, Role: {staff_role}).")
-    print("For live dashboard & voice input, run: uv run streamlit run app.py")
+    print("For web UI & voice input, run: uv run rag-model")
 
     while True:
         print("\n\n------------------")

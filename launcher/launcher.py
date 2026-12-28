@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 import socket
@@ -17,14 +18,16 @@ DEFAULT_HOST = "localhost"
 DEFAULT_PORT = 8501
 
 
-def is_streamlit_healthy(port: int, timeout: float = 1.0) -> bool:
-    """Return True if a Streamlit server responds 200 ok on the given local port."""
-    url = f"http://{DEFAULT_HOST}:{port}/_stcore/health"
+def is_server_healthy(port: int, timeout: float = 1.0) -> bool:
+    """Return True if the FastAPI server responds 200 ok on /api/health."""
+    url = f"http://{DEFAULT_HOST}:{port}/api/health"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:
-            body = response.read().decode("utf-8", errors="ignore").strip().lower()
-            return response.status == 200 and "ok" in body
-    except (OSError, urllib.error.URLError, TimeoutError):
+            if response.status != 200:
+                return False
+            payload = json.loads(response.read().decode("utf-8", errors="ignore"))
+            return payload.get("status") == "ok"
+    except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError):
         return False
 
 
@@ -48,41 +51,32 @@ def find_available_port(start_port: int = DEFAULT_PORT, max_tries: int = 20) -> 
     )
 
 
-def build_streamlit_command(port: int) -> list[str]:
-    """Build the command to start Streamlit bound to localhost."""
+def build_server_command(port: int) -> list[str]:
+    """Build the command to start the FastAPI server with Uvicorn."""
     return [
         sys.executable,
         "-m",
-        "streamlit",
-        "run",
-        str(APP_PATH),
-        f"--server.address={DEFAULT_HOST}",
-        f"--server.port={port}",
-        "--server.headless=true",
-        "--browser.gatherUsageStats=false",
+        "uvicorn",
+        "app:app",
+        f"--host={DEFAULT_HOST}",
+        f"--port={port}",
     ]
 
 
-def ensure_first_run_streamlit_config() -> None:
-    """Ensure Streamlit skips telemetry/onboarding prompts on first run."""
-    if not os.environ.get("STREAMLIT_BROWSER_GATHER_USAGE_STATS"):
-        os.environ["STREAMLIT_BROWSER_GATHER_USAGE_STATS"] = "false"
-
-
 def wait_for_server(proc: subprocess.Popen, port: int, timeout: float = 90.0) -> bool:
-    """Wait until Streamlit responds healthy or the process exits."""
+    """Wait until /api/health responds healthy or the process exits."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             return False
-        if is_streamlit_healthy(port):
+        if is_server_healthy(port):
             return True
-        time.sleep(0.4)
+        time.sleep(0.3)
     return False
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Launch the Retail Store AI Assistant and open it in the browser."""
+    """Launch the Retail Store AI Assistant web server and open it in the browser."""
     parser = argparse.ArgumentParser(description="Launch Retail Store AI Assistant")
     parser.add_argument(
         "--port", type=int, default=DEFAULT_PORT, help="Preferred local port"
@@ -95,14 +89,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     os.chdir(PROJECT_ROOT)
-    ensure_first_run_streamlit_config()
 
     if not APP_PATH.is_file():
-        print(f"Error: Streamlit entrypoint not found at {APP_PATH}", file=sys.stderr)
+        print(f"Error: App entrypoint not found at {APP_PATH}", file=sys.stderr)
         return 1
 
-    # Reuse an already-running instance instead of spawning a duplicate server.
-    if is_streamlit_healthy(args.port):
+    if is_server_healthy(args.port):
         app_url = f"http://{DEFAULT_HOST}:{args.port}"
         print(f"Retail Store AI Assistant is already running at {app_url}")
         if not args.no_browser:
@@ -112,9 +104,8 @@ def main(argv: list[str] | None = None) -> int:
     port = find_available_port(args.port)
     app_url = f"http://{DEFAULT_HOST}:{port}"
     print("Starting Retail Store AI Assistant...")
-    print("Loading catalog embeddings and RAG pipeline; please wait...")
 
-    cmd = build_streamlit_command(port)
+    cmd = build_server_command(port)
     proc = subprocess.Popen(cmd, cwd=str(PROJECT_ROOT), stdin=subprocess.DEVNULL)
 
     try:
@@ -122,12 +113,12 @@ def main(argv: list[str] | None = None) -> int:
             exit_code = proc.poll()
             if exit_code is not None:
                 print(
-                    f"\nStreamlit exited unexpectedly (code {exit_code}).",
+                    f"\nServer exited unexpectedly (code {exit_code}).",
                     file=sys.stderr,
                 )
                 return exit_code or 1
             print(
-                f"\nTimed out waiting for Streamlit on {app_url}.",
+                f"\nTimed out waiting for server on {app_url}.",
                 file=sys.stderr,
             )
             proc.terminate()

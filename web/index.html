@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retail Store AI Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-title">Retail Store AI Assistant</div>
+      </div>
+
+      <div class="sidebar-group">
+        <label class="field-label" for="storeSelect">Store</label>
+        <select id="storeSelect" class="control"></select>
+
+        <label class="field-label" for="roleSelect">Role</label>
+        <select id="roleSelect" class="control"></select>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="group-head">
+          <span>ERP Stream</span>
+          <span id="streamStatusBadge" class="stream-badge live">
+            <span class="dot"></span>
+            <span id="streamStatusText">Live</span>
+          </span>
+        </div>
+
+        <label class="switch-row">
+          <span>Live Feed</span>
+          <input type="checkbox" id="liveToggle" checked />
+          <span class="switch"></span>
+        </label>
+
+        <div class="range-group">
+          <div class="range-head">
+            <span>Refresh</span>
+            <span id="intervalValue">3s</span>
+          </div>
+          <input type="range" id="intervalSlider" min="2" max="10" step="1" value="3" />
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="clearChatBtn" class="btn btn-subtle btn-full" type="button">
+          Clear Chat
+        </button>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="chat" type="button" role="tab" aria-selected="true">
+            Chat
+          </button>
+          <button class="tab" data-tab="erp" type="button" role="tab" aria-selected="false">
+            Live ERP Data
+          </button>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="meta-pill" id="contextChip">BLR-01 · Floor Associate</span>
+          <button id="themeToggleBtn" class="btn btn-subtle btn-sm" type="button">
+            Light
+          </button>
+        </div>
+      </header>
+
+      <div id="toastBanner" class="toast hidden"></div>
+
+      <!-- TAB 1: CHAT -->
+      <section id="tab-chat" class="panel active">
+        <div class="chat-wrap">
+          <div id="chatMessages" class="chat-messages">
+            <div id="emptyChatState" class="empty-state">
+              Ask a product, inventory, or store policy question by text or voice.
+            </div>
+          </div>
+
+          <form id="chatForm" class="composer">
+            <button id="micBtn" class="btn btn-mic" type="button" title="Voice input" aria-label="Voice input">
+              <span id="micLabel">Mic</span>
+            </button>
+            <input
+              id="chatInput"
+              type="text"
+              placeholder="Ask about products, ProductID, bin locations, or policies..."
+              autocomplete="off"
+            />
+            <button id="sendBtn" class="btn btn-primary" type="submit">Send</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 2: LIVE ERP DATA -->
+      <section id="tab-erp" class="panel">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">In Stock</div>
+            <div class="kpi-row">
+              <span class="kpi-value" id="kpiInStock">—</span>
+              <span class="kpi-delta" id="deltaInStock"></span>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Low Stock</div>
+            <div class="kpi-row">
+              <span class="kpi-value warn-text" id="kpiLowStock">—</span>
+              <span class="kpi-delta" id="deltaLowStock"></span>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Out of Stock</div>
+            <div class="kpi-row">
+              <span class="kpi-value danger-text" id="kpiOutStock">—</span>
+              <span class="kpi-delta" id="deltaOutStock"></span>
+            </div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Events / Min</div>
+            <div class="kpi-row">
+              <span class="kpi-value" id="kpiEventsMin">—</span>
+              <span class="kpi-delta" id="deltaEventsMin"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Stock Override</h2>
+            <span class="muted" id="skuCountNote"></span>
+          </div>
+          <div class="override-bar">
+            <select id="overrideSkuSelect" class="control"></select>
+            <button id="sellOutBtn" class="btn btn-danger" type="button">Set Stock to 0</button>
+            <button id="restock15Btn" class="btn btn-success" type="button">Restock +15</button>
+          </div>
+        </div>
+
+        <div class="erp-grid">
+          <div class="card">
+            <div class="card-head">
+              <h2>ERP Event Stream</h2>
+              <div class="controls-inline">
+                <select id="eventTypeFilter" class="control control-sm">
+                  <option value="ALL">All Events</option>
+                  <option value="POS_SALE">POS_SALE</option>
+                  <option value="BACKROOM_RESTOCK">BACKROOM_RESTOCK</option>
+                  <option value="BRANCH_TRANSFER">BRANCH_TRANSFER</option>
+                  <option value="PROMO_UPDATE">PROMO_UPDATE</option>
+                  <option value="MANUAL_OVERRIDE">MANUAL_OVERRIDE</option>
+                </select>
+                <label class="check-label">
+                  <input type="checkbox" id="storeOnlyEventsCheck" />
+                  <span>Current store</span>
+                </label>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Store</th>
+                    <th>SKU</th>
+                    <th>Product</th>
+                    <th>Event</th>
+                    <th>Delta</th>
+                    <th>Floor / Back</th>
+                  </tr>
+                </thead>
+                <tbody id="eventFeedBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Low-Stock Alerts</h2>
+              <select id="alertFilter" class="control control-sm">
+                <option value="ALL">All</option>
+                <option value="OUT">Out of Stock</option>
+                <option value="LOW">Low Stock</option>
+              </select>
+            </div>
+            <div id="lowStockQueue" class="alerts-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

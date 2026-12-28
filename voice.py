@@ -51,7 +51,10 @@ def decode_wav_bytes(wav_bytes: bytes) -> np.ndarray:
 
     if audio.ndim > 1:
         audio = audio.mean(axis=1)
-    audio = np.clip(audio.reshape(-1), -1.0, 1.0).astype(np.float32, copy=False)
+    audio = audio.reshape(-1).astype(np.float32, copy=False)
+    if audio.size > 0:
+        audio = audio - float(np.mean(audio))
+    audio = np.clip(audio, -1.0, 1.0).astype(np.float32, copy=False)
 
     if sample_rate != WHISPER_SAMPLE_RATE:
         divisor = math.gcd(int(sample_rate), WHISPER_SAMPLE_RATE)

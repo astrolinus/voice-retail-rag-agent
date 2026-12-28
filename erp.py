@@ -517,6 +517,125 @@ def manual_update_stock(
     return get_live_inventory([pid], store_id, db_path=db_path)[pid]
 
 
+def transfer_from_nearby(
+    product_id: str,
+    dest_store_id: str,
+    qty: int = 4,
+    db_path: str = DEFAULT_DB_PATH,
+) -> dict[str, object]:
+    """Transfer stock into dest_store_id from the sibling branch with the highest stock."""
+    ensure_erp_db(db_path)
+    pid = str(product_id).strip()
+    qty = max(1, int(qty))
+
+    with _DB_LOCK:
+        conn = _connect(db_path)
+        try:
+            rows = conn.execute(
+                "SELECT * FROM inventory WHERE product_id = ?",
+                (pid,),
+            ).fetchall()
+            by_store = {row["store_id"]: row for row in rows}
+            if dest_store_id not in by_store:
+                raise KeyError(
+                    f"Product '{pid}' not found in store '{dest_store_id}'."
+                )
+
+            candidates = [
+                row
+                for s_id, row in by_store.items()
+                if s_id != dest_store_id
+                and (int(row["floor_stock"]) + int(row["backroom_stock"])) > 0
+            ]
+            if not candidates:
+                raise ValueError(
+                    f"No nearby branch has stock for product '{pid}'."
+                )
+
+            source = max(
+                candidates,
+                key=lambda r: int(r["backroom_stock"]) + int(r["floor_stock"]),
+            )
+            src_store = source["store_id"]
+            src_floor = int(source["floor_stock"])
+            src_backroom = int(source["backroom_stock"])
+            moved = min(qty, src_floor + src_backroom)
+            take_back = min(moved, src_backroom)
+            take_floor = moved - take_back
+
+            dest = by_store[dest_store_id]
+            _log_event_and_update(
+                conn,
+                store_id=src_store,
+                product_id=pid,
+                product_name=source["product_name"],
+                event_type="BRANCH_TRANSFER",
+                delta=-moved,
+                floor_after=src_floor - take_floor,
+                backroom_after=src_backroom - take_back,
+                note=f"Transferred {moved} units to {dest_store_id}",
+            )
+            _log_event_and_update(
+                conn,
+                store_id=dest_store_id,
+                product_id=pid,
+                product_name=dest["product_name"],
+                event_type="BRANCH_TRANSFER",
+                delta=moved,
+                floor_after=int(dest["floor_stock"]) + moved,
+                backroom_after=int(dest["backroom_stock"]),
+                note=f"Pulled {moved} units from {src_store}",
+            )
+            conn.commit()
+            _MANUAL_COOLDOWNS[(pid, dest_store_id)] = (
+                time.monotonic() + MANUAL_OVERRIDE_COOLDOWN_SECONDS
+            )
+        finally:
+            conn.close()
+
+    return get_live_inventory([pid], dest_store_id, db_path=db_path)[pid]
+
+
+def get_cross_branch_catalog(
+    store_id: str,
+    db_path: str = DEFAULT_DB_PATH,
+) -> list[dict[str, object]]:
+    """Return all SKUs at store_id alongside total stock across every branch."""
+    ensure_erp_db(db_path)
+    with _DB_LOCK:
+        conn = _connect(db_path)
+        try:
+            rows = conn.execute(
+                """
+                SELECT * FROM inventory
+                ORDER BY CAST(product_id AS INTEGER) ASC, product_id ASC
+                """
+            ).fetchall()
+        finally:
+            conn.close()
+
+    grouped: dict[str, dict[str, sqlite3.Row]] = {}
+    for row in rows:
+        grouped.setdefault(row["product_id"], {})[row["store_id"]] = row
+
+    items: list[dict[str, object]] = []
+    for pid, store_map in grouped.items():
+        if store_id not in store_map:
+            continue
+        cur = store_map[store_id]
+        branches = {
+            s: int(store_map[s]["floor_stock"]) + int(store_map[s]["backroom_stock"])
+            for s in STORES
+            if s in store_map
+        }
+        item = _format_inventory_row(
+            cur, {s: qty for s, qty in branches.items() if s != store_id}
+        )
+        item["branches"] = branches
+        items.append(item)
+    return items
+
+
 class ERPStreamSimulator:
     """Thread-safe daemon worker generating realistic live retail ERP events."""
 
