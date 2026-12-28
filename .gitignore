@@ -1,7 +1,8 @@
 .venv
 .env
 /__pycache__
-/Chroma_langchain_db
+/Chroma_langchain_db/
+erp.db
 /archive/*
 !/archive/.gitkeep
 data/*

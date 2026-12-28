@@ -346,6 +346,12 @@ def ensure_data_structure(
             "Place shop-product-catalog.csv there before starting the assistant."
         )
 
+    if policies_dir and not _collect_policy_files(policies_dir):
+        print(
+            f"Note: No policy documents (.md, .txt, .csv) found in '{policies_dir}'. "
+            "Continuing with product catalog only."
+        )
+
 
 def build_retriever(
     project_variables: dict,

@@ -38,8 +38,8 @@ https://www.kaggle.com/datasets/supratimnag06/shop-product-catalog
 - `pyproject.toml` & `uv.lock` — Project configuration, dependencies, and lockfile managed by `uv`.
 - `.python-version` — Pinned Python version (`3.13`).
 - `archive/` — Directory created for placing the store's product/inventory catalog dataset (`shop-product-catalog.csv`). The directory structure is tracked in Git while your data files stay gitignored.
-- `data/policies/` & `data/erp_inventory.csv` — Directories and starter file created for placing your store's policy documents (`.txt`, `.md`, `.csv`) and ERP inventory data (kept gitignored while preserving the folder structure).
-- `Chroma_langchain_db/` — Local persistent Chroma database (created automatically on first run).
+- `data/policies/` & `data/erp_inventory.csv` — Directory and starter file for store policy markdown files (e.g., `returns_warranty.md`, `active_promos.md`) and ERP inventory data (kept gitignored while preserving the folder structure).
+- `Chroma_langchain_db/` — Local persistent Chroma database (created automatically on first run; gitignored alongside `erp.db` and `.env`).
 
 ## Prerequisites & Data Placement
 
@@ -49,10 +49,10 @@ https://www.kaggle.com/datasets/supratimnag06/shop-product-catalog
 
 The `archive/` and `data/policies/` directories are pre-created in the repository (and ensured at runtime) so you have dedicated locations to place the store's different documents:
 - Place the product catalog CSV at `archive/shop-product-catalog.csv`.
-- Place store policy documents (`.txt`, `.md`, or `.csv`) inside `data/policies/`.
+- Place store policy documents (`.txt`, `.md`, or `.csv`, such as `returns_warranty.md` and `active_promos.md`) inside `data/policies/`.
 - Place or update ERP stock/inventory rows in `data/erp_inventory.csv` (matched by `ProductID`).
 
-All data files inside these directories are ignored by `.gitignore` while the folder structure itself is tracked in Git.
+All data files inside these directories—along with `.env`, `Chroma_langchain_db/`, and `erp.db`—are ignored by `.gitignore` while the folder structure itself is tracked in Git.
 
 ## Setup & Usage
 
@@ -64,21 +64,22 @@ All data files inside these directories are ignored by `.gitignore` while the fo
 
 2. **Set your Gemini API key**:
 
-   Create a `.env` file in the project root and add your API key:
+   Create a `.env` file in the project root and add your API key (either `GOOGLE_API_KEY` or `GEMINI_API_KEY`; `.env` is ignored by `.gitignore`):
 
    ```env
-   GEMINI_API_KEY=your_api_key_here
+   GOOGLE_API_KEY=your_api_key_here
    ```
 
 3. **(Optional) Configure models, paths, and retrieval counts**:
 
-   Update `config.toml` to change the Hugging Face embeddings model, Google Gemini model, corpus paths, or Top-k retrieval counts (speech recognition uses Whisper `base`):
+   `config.toml` is the single source of truth for model, temperature, corpus path, and Top-k settings (speech recognition uses Whisper `base`):
 
    ```toml
    [project_var]
 
    embeddings_model = "mixedbread-ai/mxbai-embed-large-v1"
    google_model = "gemini-3.5-flash-lite"
+   temperature = 0.2
    catalog_path = "archive/shop-product-catalog.csv"
    policies_dir = "data/policies"
    erp_path = "data/erp_inventory.csv"
