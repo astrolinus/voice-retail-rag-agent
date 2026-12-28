@@ -2,7 +2,11 @@
 .env
 /__pycache__
 /Chroma_langchain_db
-/archive
+/archive/*
+!/archive/.gitkeep
+data/*
+!data/policies/
+data/policies/*
+!data/policies/.gitkeep
 temp.py
 log.txt
-data/

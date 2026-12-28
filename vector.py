@@ -322,6 +322,31 @@ class DualHybridRetriever(BaseRetriever):
         return results
 
 
+def ensure_data_structure(
+    catalog_path: str,
+    policies_dir: str | None = None,
+    erp_path: str | None = None,
+) -> None:
+    """Ensure expected archive/ and data/ folders (and starter ERP CSV) exist."""
+    catalog = Path(catalog_path)
+    catalog.parent.mkdir(parents=True, exist_ok=True)
+
+    if policies_dir:
+        Path(policies_dir).mkdir(parents=True, exist_ok=True)
+
+    if erp_path:
+        erp = Path(erp_path)
+        erp.parent.mkdir(parents=True, exist_ok=True)
+        if not erp.exists() and erp.suffix.lower() == ".csv":
+            erp.write_text("ProductID,Stock,Warehouse\n", encoding="utf-8")
+
+    if not catalog.is_file():
+        raise FileNotFoundError(
+            f"Product catalog not found at '{catalog_path}'. "
+            "Place shop-product-catalog.csv there before starting the assistant."
+        )
+
+
 def build_retriever(
     project_variables: dict,
     embeddings=None,
@@ -329,14 +354,16 @@ def build_retriever(
 ) -> DualHybridRetriever:
     """Build fingerprint-checked Chroma + BM25 hybrid retrievers for products and policies."""
     embeddings_model = project_variables["embeddings_model"]
-    if embeddings is None:
-        embeddings = HuggingFaceEmbeddings(model_name=embeddings_model)
-
     catalog_path = project_variables.get("catalog_path", "archive/shop-product-catalog.csv")
     erp_path = project_variables.get("erp_path")
     policies_dir = project_variables.get("policies_dir")
     product_k = int(project_variables.get("product_top_k", 4))
     policy_k = int(project_variables.get("policy_top_k", 2))
+
+    ensure_data_structure(catalog_path, policies_dir, erp_path)
+
+    if embeddings is None:
+        embeddings = HuggingFaceEmbeddings(model_name=embeddings_model)
 
     product_files = [Path(catalog_path)]
     if erp_path and Path(erp_path).is_file():

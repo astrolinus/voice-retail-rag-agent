@@ -37,15 +37,22 @@ https://www.kaggle.com/datasets/supratimnag06/shop-product-catalog
 - `.env` — Environment variables storing your Gemini API key (`GEMINI_API_KEY` or `GOOGLE_API_KEY`).
 - `pyproject.toml` & `uv.lock` — Project configuration, dependencies, and lockfile managed by `uv`.
 - `.python-version` — Pinned Python version (`3.13`).
-- `archive/shop-product-catalog.csv` — Source product catalog dataset.
-- `data/policies/` & `data/erp_inventory.csv` — Optional directories/files for store policies and ERP inventory data.
+- `archive/` — Directory created for placing the store's product/inventory catalog dataset (`shop-product-catalog.csv`). The directory structure is tracked in Git while your data files stay gitignored.
+- `data/policies/` & `data/erp_inventory.csv` — Directories and starter file created for placing your store's policy documents (`.txt`, `.md`, `.csv`) and ERP inventory data (kept gitignored while preserving the folder structure).
 - `Chroma_langchain_db/` — Local persistent Chroma database (created automatically on first run).
 
-## Prerequisites
+## Prerequisites & Data Placement
 
 - **Python 3.13+** (specified in `.python-version` and `pyproject.toml`)
 - **[uv](https://docs.astral.sh/uv/)** for environment and dependency management
 - **Google Gemini API key** (stored in `.env`)
+
+The `archive/` and `data/policies/` directories are pre-created in the repository (and ensured at runtime) so you have dedicated locations to place the store's different documents:
+- Place the product catalog CSV at `archive/shop-product-catalog.csv`.
+- Place store policy documents (`.txt`, `.md`, or `.csv`) inside `data/policies/`.
+- Place or update ERP stock/inventory rows in `data/erp_inventory.csv` (matched by `ProductID`).
+
+All data files inside these directories are ignored by `.gitignore` while the folder structure itself is tracked in Git.
 
 ## Setup & Usage
 
