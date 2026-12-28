@@ -6,12 +6,12 @@ A Retrieval-Augmented Generation (RAG) CLI assistant designed to help retail sto
 
 The assistant combines a local vector database (Chroma) with Hugging Face embeddings and Google Gemini via LangChain:
 
-1. **Vector Store & Retrieval (`vector.py`)**:
-   - Loads `embeddings_model` from `[project_var]` in `config.toml`.
-   - Reads the product catalog from `archive/shop-product-catalog.csv`.
-   - Embeds product names and descriptions using Hugging Face embeddings (`mixedbread-ai/mxbai-embed-large-v1` by default) via `HuggingFaceEmbeddings` and stores them in a persistent Chroma database at `./Chroma_langchain_db` (collection: `Product_Details`), along with metadata (`Price`, `Brand`, `ProductID`, `Colour`, `Gender`).
-   - On subsequent runs, loads the existing database instead of re-indexing.
-   - Exposes a retriever that returns the top 5 matching products (`k=5`) for a query.
+1. **Vector Store & Hybrid Retrieval (`vector.py`)**:
+   - Loads `embeddings_model`, `catalog_path`, `policies_dir`, `erp_path`, `product_top_k`, and `policy_top_k` from `[project_var]` in `config.toml`.
+   - Reads the product catalog from `archive/shop-product-catalog.csv` (and enriches records with optional ERP inventory data from `erp_path` if present) plus optional store policy documents (`.txt`, `.md`, `.csv`) from `policies_dir`.
+   - Embeds documents using Hugging Face embeddings (`mixedbread-ai/mxbai-embed-large-v1` by default) into persistent Chroma collections (`Product_Details` and `Store_Policies`) at `./Chroma_langchain_db`.
+   - Stores a SHA-256 fingerprint of `embeddings_model` and corpus file contents in each collection's metadata so any config or corpus update automatically resets and re-indexes stale vectors.
+   - Exposes a hybrid `DualHybridRetriever` combining Chroma dense similarity and `rank-bm25` lexical scores via Reciprocal Rank Fusion to fetch the **Top-4 products** (`product_top_k = 4`) and **Top-2 policies** (`policy_top_k = 2`) per query.
 
 2. **Voice Input & Command Parsing (`voice.py`)**:
    - Decodes WAV recordings captured in the browser via Streamlit's `st.audio_input()` (default 16 kHz, resampling automatically when needed) into `float32` waveforms without requiring `ffmpeg`.
@@ -32,12 +32,13 @@ https://www.kaggle.com/datasets/supratimnag06/shop-product-catalog
 - `main.py` — Lightweight text-only terminal CLI loop.
 - `rag.py` — Shared configuration loader, Gemini prompt chain, and catalog retriever helpers.
 - `voice.py` — In-memory WAV decoding, OpenAI Whisper transcription, and voice command parsing.
-- `vector.py` — Product catalog ingestion, Chroma vector store setup, and retriever configuration.
-- `config.toml` — Embedding and Google Gemini model configuration (`[project_var]`).
+- `vector.py` — Catalog/ERP/policy ingestion, Chroma fingerprint validation, and `rank-bm25` hybrid retriever (`product_top_k = 4`, `policy_top_k = 2`).
+- `config.toml` — Embedding, Gemini, corpus paths, and retrieval count configuration (`[project_var]`).
 - `.env` — Environment variables storing your Gemini API key (`GEMINI_API_KEY` or `GOOGLE_API_KEY`).
 - `pyproject.toml` & `uv.lock` — Project configuration, dependencies, and lockfile managed by `uv`.
 - `.python-version` — Pinned Python version (`3.13`).
 - `archive/shop-product-catalog.csv` — Source product catalog dataset.
+- `data/policies/` & `data/erp_inventory.csv` — Optional directories/files for store policies and ERP inventory data.
 - `Chroma_langchain_db/` — Local persistent Chroma database (created automatically on first run).
 
 ## Prerequisites
@@ -62,15 +63,20 @@ https://www.kaggle.com/datasets/supratimnag06/shop-product-catalog
    GEMINI_API_KEY=your_api_key_here
    ```
 
-3. **(Optional) Configure models**:
+3. **(Optional) Configure models, paths, and retrieval counts**:
 
-   Update `config.toml` if you want to change the Hugging Face embeddings model or Google Gemini model (speech recognition uses Whisper `base`):
+   Update `config.toml` to change the Hugging Face embeddings model, Google Gemini model, corpus paths, or Top-k retrieval counts (speech recognition uses Whisper `base`):
 
    ```toml
    [project_var]
 
    embeddings_model = "mixedbread-ai/mxbai-embed-large-v1"
    google_model = "gemini-3.5-flash-lite"
+   catalog_path = "archive/shop-product-catalog.csv"
+   policies_dir = "data/policies"
+   erp_path = "data/erp_inventory.csv"
+   product_top_k = 4
+   policy_top_k = 2
    ```
 
 4. **Run the Streamlit web app (recommended, with voice input)**:

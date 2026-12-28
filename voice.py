@@ -81,7 +81,7 @@ def transcribe_wav_bytes(model, wav_bytes: bytes) -> str:
     try:
         result = model.transcribe(
             audio,
-            fp16=model.device.type != "cpu",
+            fp16=model.device.type == "cuda",
             task="transcribe",
         )
     except Exception as exc:

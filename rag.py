@@ -10,7 +10,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 SYSTEM_PROMPT = (
     "You are a retail store AI assistant that resolves the queries for the employees "
     "working in the store.\n\n"
-    "Here are the relevant information about the query: {product_info}"
+    "Here are the relevant product, inventory, and policy details for the query: {product_info}"
 )
 
 

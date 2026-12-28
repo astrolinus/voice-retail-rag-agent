@@ -47,20 +47,24 @@ def reset_voice_input(level: str | None = None, message: str | None = None) -> N
 
 
 def render_sources(documents: list) -> None:
-    """Show retrieved catalog documents in an expander."""
+    """Show retrieved product and policy documents in an expander."""
     if not documents:
         return
-    with st.expander(f"Matched catalog products ({len(documents)})"):
+    with st.expander(f"Matched sources ({len(documents)})"):
         for idx, doc in enumerate(documents, start=1):
             meta = getattr(doc, "metadata", {}) or {}
-            header = " — ".join(
-                str(v) for v in (meta.get("Brand"), meta.get("ProductID")) if v
-            ) or f"Product {idx}"
-            details = " | ".join(
-                f"{k}: {meta[k]}"
-                for k in ("Price", "Colour", "Gender")
-                if meta.get(k) not in (None, "")
-            )
+            if meta.get("doc_type") == "policy":
+                header = f"Policy — {meta.get('source', idx)}"
+                details = ""
+            else:
+                header = " — ".join(
+                    str(v) for v in (meta.get("Brand"), meta.get("ProductID")) if v
+                ) or f"Product {idx}"
+                details = " | ".join(
+                    f"{k}: {meta[k]}"
+                    for k in ("Price", "Colour", "Gender", "Stock", "Warehouse")
+                    if meta.get(k) not in (None, "")
+                )
             st.markdown(f"**{idx}. {header}**")
             if details:
                 st.caption(details)
@@ -89,17 +93,20 @@ def read_user_input() -> tuple[str | None, bool]:
         typed_query = st.chat_input("Ask a question about store products...")
 
         if audio_value is not None:
+            transcript = ""
             try:
                 model = get_whisper_model()
                 with st.spinner("Transcribing..."):
                     transcript = transcribe_wav_bytes(model, audio_value.getvalue())
             except VoiceInputError as exc:
                 reset_voice_input("error", f"Voice input error: {exc}")
+                return None, False
 
             if not transcript:
                 reset_voice_input(
                     "warning", "No speech detected. Please try again."
                 )
+                return None, False
 
             return transcript, True
 
@@ -176,11 +183,13 @@ def main() -> None:
             msg = f"Gemini server error ({exc.code}): Service temporarily unavailable. Please try again."
             if via_voice:
                 reset_voice_input("error", msg)
+                return
             st.error(msg)
         except Exception as exc:
             msg = f"Something went wrong: {exc}"
             if via_voice:
                 reset_voice_input("error", msg)
+                return
             st.error(msg)
         else:
             if via_voice:

@@ -2,3 +2,8 @@
 
 embeddings_model = "mixedbread-ai/mxbai-embed-large-v1"
 google_model = "gemini-3.5-flash-lite"
+catalog_path = "archive/shop-product-catalog.csv"
+policies_dir = "data/policies"
+erp_path = "data/erp_inventory.csv"
+product_top_k = 4
+policy_top_k = 2
