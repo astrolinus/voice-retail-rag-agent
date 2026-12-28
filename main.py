@@ -3,7 +3,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_google_genai.chat_models import GoogleAPIError
 
 from rag import build_rag_chain, get_retriever, load_config
-from voice import parse_voice_command
+from voice import CLEAR_COMMANDS, QUIT_COMMANDS, normalize_command
 
 
 def print_commands() -> None:
@@ -23,7 +23,7 @@ def main() -> None:
     config = load_config()
     project_variables = config["project_var"]
     retriever = get_retriever()
-    chain = build_rag_chain(project_variables)
+    chain = build_rag_chain(project_variables["google_model"])
 
     # Store ongoing conversation turns in memory for follow-up context
     chat_history = []
@@ -44,20 +44,20 @@ def main() -> None:
         if not question:
             continue
 
-        command = parse_voice_command(question)
-        if command.action == "quit":
+        normalized = normalize_command(question)
+        if normalized in QUIT_COMMANDS:
             break
-        if command.action == "clear":
+        if normalized in CLEAR_COMMANDS:
             chat_history.clear()
             print("Conversation history cleared.")
             continue
-        if command.action == "help":
+        if normalized == "help":
             print_commands()
             continue
 
         try:
             # Retrieve relevant product records from the vector store
-            product_info = retriever.invoke(command.text)
+            product_info = retriever.invoke(question)
 
             # Stream the answer while passing recent chat history for context awareness
             answer_chunks = []
@@ -65,7 +65,7 @@ def main() -> None:
                 {
                     "product_info": product_info,
                     "chat_history": chat_history[-10:],
-                    "question": command.text,
+                    "question": question,
                 }
             ):
                 print(chunk, end="", flush=True)
@@ -75,7 +75,7 @@ def main() -> None:
             if answer_chunks:
                 chat_history.extend(
                     [
-                        HumanMessage(content=command.text),
+                        HumanMessage(content=question),
                         AIMessage(content="".join(answer_chunks)),
                     ]
                 )
