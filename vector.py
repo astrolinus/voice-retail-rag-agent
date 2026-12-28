@@ -18,7 +18,7 @@ from rag import load_config
 DB_LOCATION = "./Chroma_langchain_db"
 PRODUCT_COLLECTION = "Product_Details"
 POLICY_COLLECTION = "Store_Policies"
-SCHEMA_VERSION = "v2"
+SCHEMA_VERSION = "v3"
 POLICY_EXTENSIONS = {".txt", ".md", ".csv"}
 
 
@@ -80,82 +80,25 @@ def compute_corpus_fingerprint(
     return hasher.hexdigest()
 
 
-def _load_erp_records(erp_path: str | None) -> tuple[dict[str, dict], list[dict]]:
-    """Load optional ERP inventory data keyed by ProductID plus unkeyed rows."""
-    if not erp_path:
-        return {}, []
-    path = Path(erp_path)
-    if not path.is_file():
-        return {}, []
-
-    try:
-        if path.suffix.lower() == ".json":
-            raw = json.loads(path.read_text(encoding="utf-8"))
-            df = pd.DataFrame(raw if isinstance(raw, list) else [raw])
-        else:
-            df = pd.read_csv(path)
-    except (pd.errors.EmptyDataError, json.JSONDecodeError):
-        return {}, []
-    df = df.fillna("")
-
-    by_product_id: dict[str, dict] = {}
-    standalone: list[dict] = []
-    for _, row in df.iterrows():
-        record = {str(k): v for k, v in row.items() if v != ""}
-        pid = str(record.get("ProductID", "")).strip()
-        if pid:
-            by_product_id[pid] = record
-        elif record:
-            standalone.append(record)
-    return by_product_id, standalone
-
-
-def load_product_documents(
-    catalog_path: str, erp_path: str | None = None
-) -> tuple[list[Document], list[str]]:
-    """Read catalog CSV (and optional ERP inventory) into LangChain Documents."""
+def load_product_documents(catalog_path: str) -> tuple[list[Document], list[str]]:
+    """Read catalog CSV into static LangChain Documents (no live stock counts stored)."""
     df = pd.read_csv(catalog_path).fillna("")
-    erp_by_id, erp_extra = _load_erp_records(erp_path)
-
     documents: list[Document] = []
     doc_ids: list[str] = []
 
     for i, row in df.iterrows():
-        pid = str(row["ProductID"]).strip()
         metadata = {
             "doc_type": "product",
+            "ProductID": row["ProductID"],
+            "ProductName": row["ProductName"],
             "Price": row["Price"],
             "Brand": row["ProductBrand"],
-            "ProductID": row["ProductID"],
             "Colour": row["PrimaryColor"],
             "Gender": row["Gender"],
         }
-        text_parts = [f"{row['ProductName']} {row['Description']}".strip()]
-
-        if pid in erp_by_id:
-            erp_fields = {k: v for k, v in erp_by_id[pid].items() if k != "ProductID"}
-            metadata.update(erp_fields)
-            if erp_fields:
-                text_parts.append(
-                    " ".join(f"{k}: {v}" for k, v in erp_fields.items())
-                )
-
+        content = f"{row['ProductName']} {row['Description']}".strip()
         doc_id = f"product:{i}"
-        documents.append(
-            Document(page_content=" | ".join(text_parts), metadata=metadata, id=doc_id)
-        )
-        doc_ids.append(doc_id)
-
-    for j, record in enumerate(erp_extra):
-        doc_id = f"erp:{j}"
-        content = " ".join(f"{k}: {v}" for k, v in record.items())
-        documents.append(
-            Document(
-                page_content=content,
-                metadata={"doc_type": "product", **record},
-                id=doc_id,
-            )
-        )
+        documents.append(Document(page_content=content, metadata=metadata, id=doc_id))
         doc_ids.append(doc_id)
 
     return documents, doc_ids
@@ -325,31 +268,18 @@ class DualHybridRetriever(BaseRetriever):
 def ensure_data_structure(
     catalog_path: str,
     policies_dir: str | None = None,
-    erp_path: str | None = None,
 ) -> None:
-    """Ensure expected archive/ and data/ folders (and starter ERP CSV) exist."""
+    """Ensure expected archive/ and data/ folders exist and verify catalog CSV."""
     catalog = Path(catalog_path)
     catalog.parent.mkdir(parents=True, exist_ok=True)
 
     if policies_dir:
         Path(policies_dir).mkdir(parents=True, exist_ok=True)
 
-    if erp_path:
-        erp = Path(erp_path)
-        erp.parent.mkdir(parents=True, exist_ok=True)
-        if not erp.exists() and erp.suffix.lower() == ".csv":
-            erp.write_text("ProductID,Stock,Warehouse\n", encoding="utf-8")
-
     if not catalog.is_file():
         raise FileNotFoundError(
             f"Product catalog not found at '{catalog_path}'. "
             "Place shop-product-catalog.csv there before starting the assistant."
-        )
-
-    if policies_dir and not _collect_policy_files(policies_dir):
-        print(
-            f"Note: No policy documents (.md, .txt, .csv) found in '{policies_dir}'. "
-            "Continuing with product catalog only."
         )
 
 
@@ -361,34 +291,26 @@ def build_retriever(
     """Build fingerprint-checked Chroma + BM25 hybrid retrievers for products and policies."""
     embeddings_model = project_variables["embeddings_model"]
     catalog_path = project_variables.get("catalog_path", "archive/shop-product-catalog.csv")
-    erp_path = project_variables.get("erp_path")
     policies_dir = project_variables.get("policies_dir")
     product_k = int(project_variables.get("product_top_k", 4))
     policy_k = int(project_variables.get("policy_top_k", 2))
 
-    ensure_data_structure(catalog_path, policies_dir, erp_path)
+    ensure_data_structure(catalog_path, policies_dir)
 
     if embeddings is None:
         embeddings = HuggingFaceEmbeddings(model_name=embeddings_model)
 
-    product_files = [Path(catalog_path)]
-    if erp_path and Path(erp_path).is_file():
-        product_files.append(Path(erp_path))
     product_fp = compute_corpus_fingerprint(
         embeddings_model,
-        product_files,
-        extra={
-            "collection": PRODUCT_COLLECTION,
-            "catalog_path": catalog_path,
-            "erp_path": erp_path or "",
-        },
+        [Path(catalog_path)],
+        extra={"collection": PRODUCT_COLLECTION, "catalog_path": catalog_path},
     )
     product_store, indexed_products = sync_collection(
         PRODUCT_COLLECTION,
         db_location,
         embeddings,
         product_fp,
-        lambda: load_product_documents(catalog_path, erp_path),
+        lambda: load_product_documents(catalog_path),
         expect_docs=True,
     )
     product_index = HybridCollectionIndex(product_store, indexed_products)
@@ -419,6 +341,21 @@ def build_retriever(
         product_k=product_k,
         policy_k=policy_k,
     )
+
+
+def get_products_by_ids(
+    product_ids: list[str], ret: DualHybridRetriever | None = None
+) -> list[Document]:
+    """Return exact catalog Documents matching any ID in product_ids."""
+    target_retriever = ret or retriever
+    wanted = {str(pid).strip() for pid in product_ids if str(pid).strip()}
+    if not wanted:
+        return []
+    by_id = {
+        str((doc.metadata or {}).get("ProductID", "")).strip(): doc
+        for doc in target_retriever.product_index.documents
+    }
+    return [by_id[k] for k in (str(p).strip() for p in product_ids) if k in by_id]
 
 
 config = load_config()

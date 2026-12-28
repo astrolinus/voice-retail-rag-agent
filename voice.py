@@ -62,29 +62,56 @@ def decode_wav_bytes(wav_bytes: bytes) -> np.ndarray:
     return audio
 
 
+class WhisperTranscriber:
+    """OpenAI Whisper base speech-to-text transcriber operating on 16 kHz waveforms."""
+
+    def __init__(self) -> None:
+        self.model_name = WHISPER_MODEL
+        self._model = None
+
+    def load_model(self):
+        """Load and cache the Whisper base model."""
+        if self._model is None:
+            try:
+                self._model = whisper.load_model(self.model_name)
+            except Exception as exc:
+                raise VoiceInputError(
+                    f"Failed to load Whisper '{self.model_name}': {exc}"
+                ) from exc
+        return self._model
+
+    def transcribe(self, audio: np.ndarray) -> str:
+        """Transcribe a 16 kHz mono float32 waveform into text (no ffmpeg required)."""
+        waveform = np.asarray(audio, dtype=np.float32).reshape(-1)
+        if waveform.size < int(MIN_AUDIO_SECONDS * WHISPER_SAMPLE_RATE):
+            return ""
+        if float(np.max(np.abs(waveform))) < MIN_PEAK_AMPLITUDE:
+            return ""
+
+        model = self.load_model()
+        try:
+            result = model.transcribe(
+                waveform,
+                fp16=model.device.type == "cuda",
+                task="transcribe",
+            )
+        except Exception as exc:
+            raise VoiceInputError(f"Whisper transcription failed: {exc}") from exc
+
+        return str(result.get("text", "")).strip()
+
+    def transcribe_wav_bytes(self, wav_bytes: bytes) -> str:
+        """Decode WAV bytes from st.audio_input and transcribe."""
+        return self.transcribe(decode_wav_bytes(wav_bytes))
+
+
 def load_whisper_model():
     """Load the OpenAI Whisper base model."""
-    try:
-        return whisper.load_model(WHISPER_MODEL)
-    except Exception as exc:
-        raise VoiceInputError(f"Failed to load Whisper '{WHISPER_MODEL}': {exc}") from exc
+    return WhisperTranscriber().load_model()
 
 
 def transcribe_wav_bytes(model, wav_bytes: bytes) -> str:
     """Decode WAV bytes and transcribe speech using a loaded Whisper model."""
-    audio = decode_wav_bytes(wav_bytes)
-    if audio.size < int(MIN_AUDIO_SECONDS * WHISPER_SAMPLE_RATE):
-        return ""
-    if float(np.max(np.abs(audio))) < MIN_PEAK_AMPLITUDE:
-        return ""
-
-    try:
-        result = model.transcribe(
-            audio,
-            fp16=model.device.type == "cuda",
-            task="transcribe",
-        )
-    except Exception as exc:
-        raise VoiceInputError(f"Whisper transcription failed: {exc}") from exc
-
-    return str(result.get("text", "")).strip()
+    transcriber = WhisperTranscriber()
+    transcriber._model = model
+    return transcriber.transcribe_wav_bytes(wav_bytes)

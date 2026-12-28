@@ -2,7 +2,10 @@ from google.genai.errors import ServerError
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_google_genai.chat_models import GoogleAPIError
 
-from rag import build_rag_chain, get_retriever, load_config
+from assistant import ask_assistant_stream, build_assistant_chain
+from erp import STORES, ensure_erp_db
+from rag import load_config
+from vector import retriever
 from voice import CLEAR_COMMANDS, QUIT_COMMANDS, normalize_command
 
 
@@ -10,31 +13,33 @@ def print_commands() -> None:
     """Display supported text CLI commands."""
     print(
         "Commands:\n"
-        "  - Type any product query to ask the assistant\n"
+        "  - Type any product query or ProductID to ask the assistant\n"
         "  - Type 'clear' / 'clear history' to reset conversation context\n"
         "  - Type 'help' to show this list\n"
         "  - Type 'q' / 'quit' / 'exit' to exit\n"
-        "  - Run 'uv run streamlit run app.py' for the web UI with voice commands"
+        "  - Run 'uv run streamlit run app.py' for the live ERP dashboard & voice copilot"
     )
 
 
 def main() -> None:
-    """Run the interactive text CLI for the retail store RAG assistant."""
-    config = load_config()
-    project_variables = config["project_var"]
-    retriever = get_retriever()
-    chain = build_rag_chain(
+    """Run the interactive text CLI fallback for the retail store RAG assistant."""
+    project_variables = load_config()["project_var"]
+    db_path = project_variables.get("erp_db_path", "erp_inventory.db")
+    catalog_path = project_variables.get("catalog_path", "archive/shop-product-catalog.csv")
+    ensure_erp_db(db_path=db_path, catalog_path=catalog_path)
+
+    chain = build_assistant_chain(
         project_variables["google_model"],
         temperature=project_variables.get("temperature"),
     )
 
-    # Store ongoing conversation turns in memory for follow-up context
+    store_id = STORES[0]
+    staff_role = "Floor Associate"
     chat_history = []
 
-    print("Retail Store AI Assistant CLI ready.")
-    print("For voice input (st.audio_input + Whisper), run: uv run streamlit run app.py")
+    print(f"Retail Store AI Assistant CLI ready (Store: {store_id}, Role: {staff_role}).")
+    print("For live dashboard & voice input, run: uv run streamlit run app.py")
 
-    # Interactive loop to accept employee queries until a quit command is entered
     while True:
         print("\n\n------------------")
 
@@ -59,22 +64,21 @@ def main() -> None:
             continue
 
         try:
-            # Retrieve relevant product records from the vector store
-            product_info = retriever.invoke(question)
+            _, stream = ask_assistant_stream(
+                question,
+                chat_history,
+                store_id=store_id,
+                staff_role=staff_role,
+                retriever=retriever,
+                chain=chain,
+                db_path=db_path,
+            )
 
-            # Stream the answer while passing recent chat history for context awareness
             answer_chunks = []
-            for chunk in chain.stream(
-                {
-                    "product_info": product_info,
-                    "chat_history": chat_history[-10:],
-                    "question": question,
-                }
-            ):
+            for chunk in stream:
                 print(chunk, end="", flush=True)
                 answer_chunks.append(chunk)
 
-            # Save the completed turn so follow-up questions remember earlier context
             if answer_chunks:
                 chat_history.extend(
                     [
