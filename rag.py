@@ -20,9 +20,12 @@ def load_config(config_path: str = "config.toml") -> dict:
         return tomllib.load(f)
 
 
-def build_rag_chain(google_model: str):
+def build_rag_chain(google_model: str, temperature: float | None = None):
     """Initialize Gemini and build the LangChain RAG chain."""
     load_dotenv()
+    model_kwargs: dict[str, object] = {"model": google_model}
+    if temperature is not None:
+        model_kwargs["temperature"] = temperature
     prompt = ChatPromptTemplate.from_messages(
         [
             ("system", SYSTEM_PROMPT),
@@ -30,7 +33,7 @@ def build_rag_chain(google_model: str):
             ("human", "{question}"),
         ]
     )
-    return prompt | ChatGoogleGenerativeAI(model=google_model) | StrOutputParser()
+    return prompt | ChatGoogleGenerativeAI(**model_kwargs) | StrOutputParser()
 
 
 def get_retriever():

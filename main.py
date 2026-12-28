@@ -23,7 +23,10 @@ def main() -> None:
     config = load_config()
     project_variables = config["project_var"]
     retriever = get_retriever()
-    chain = build_rag_chain(project_variables["google_model"])
+    chain = build_rag_chain(
+        project_variables["google_model"],
+        temperature=project_variables.get("temperature"),
+    )
 
     # Store ongoing conversation turns in memory for follow-up context
     chat_history = []

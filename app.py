@@ -16,10 +16,12 @@ from voice import (
 
 
 @st.cache_resource(show_spinner="Loading catalog retriever and Gemini model...")
-def load_rag_resources(embeddings_model: str, google_model: str):
+def load_rag_resources(
+    embeddings_model: str, google_model: str, temperature: float | None = None
+):
     """Load and cache the Chroma retriever and Gemini RAG chain."""
     del embeddings_model
-    return get_retriever(), build_rag_chain(google_model)
+    return get_retriever(), build_rag_chain(google_model, temperature=temperature)
 
 
 @st.cache_resource(show_spinner="Loading Whisper base model...")
@@ -147,6 +149,7 @@ def main() -> None:
             retriever, chain = load_rag_resources(
                 project_variables["embeddings_model"],
                 project_variables["google_model"],
+                project_variables.get("temperature"),
             )
             with st.spinner("Searching catalog..."):
                 documents = retriever.invoke(question)
